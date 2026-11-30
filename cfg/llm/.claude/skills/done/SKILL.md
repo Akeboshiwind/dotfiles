@@ -1,13 +1,13 @@
 ---
-name: settle
-description: Clean the workspace up after work has landed — worktree removed, base pulled, branch deleted, tabs and watches released — then settle this T3 Code thread. Use when the user says "/settle", "settle this", or "we're done here".
+name: done
+description: Clean the workspace up after work has landed — worktree removed, base pulled, branch deleted, tabs and watches released — then settle this T3 Code thread. Use when the user says "/done", "/settle", "settle this", or "we're done here".
 ---
 
-# Settle
+# Done
 
 The session is finished with. Leave nothing behind, then close the chat.
 
-`/settle` **lands nothing.** `/ship`, `/show` and `/ask` land work; this one only tidies up after them. If there is work still to land, stop and say which command to reach for.
+`/done` **lands nothing.** `/ship`, `/show` and `/ask` land work; this one only tidies up after them. If there is work still to land, stop and say which command to reach for.
 
 1. **Check there is nothing to lose.** All three MUST hold; on any failure, stop and report which:
    - the tree is clean — `git status --porcelain` is empty;
