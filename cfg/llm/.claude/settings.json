@@ -67,7 +67,8 @@
     "gd-ir-toolbox@synced": false,
     "gd-account-toolbox@synced": false,
     "gd-dm-toolbox@synced": false,
-    "grid@synced": false
+    "grid@synced": false,
+    "diamond@dotfiles": true
   },
   "extraKnownMarketplaces": {
     "juxt-plugins": {
@@ -86,6 +87,12 @@
       "source": {
         "source": "github",
         "repo": "xtdb/claude-plugins"
+      }
+    },
+    "dotfiles": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/osm/dotfiles/cfg/llm/plugins"
       }
     }
   },
