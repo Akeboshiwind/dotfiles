@@ -69,6 +69,20 @@ class BoardWrite(unittest.TestCase):
         checked = self.check()
         self.assertEqual(checked.returncode, 0, checked.stdout)
 
+    def test_a_theme_starts_on_the_same_column_as_a_card(self):
+        self.build()
+        doc = json.loads(read(self.board).split("```json\n")[1].split("\n```")[0])
+        theme = next(e for e in doc["elements"] if e["type"] == "rectangle")
+        cards = [e for e in doc["elements"] if e["type"] == "image"]
+        self.assertEqual(theme["x"], min(e["x"] for e in cards))
+
+    def test_themes_take_one_column_each(self):
+        self.catalogue["themes"] *= build_board.COLS
+        self.build()
+        doc = json.loads(read(self.board).split("```json\n")[1].split("\n```")[0])
+        themes = [e for e in doc["elements"] if e["type"] == "rectangle"]
+        self.assertEqual(len({e["y"] for e in themes}), 1)
+
     def test_leaves_no_staging_folder_behind(self):
         self.build()
         self.assertEqual(tree(self.vault), ["Excalidraw", "Excalidraw/Prior art cards",
@@ -140,6 +154,47 @@ class BoardWrite(unittest.TestCase):
         code, out = self.build(os.path.join(self.research, "Elsewhere.excalidraw.md"))
         self.assertNotEqual(code, 0)
         self.assertIn("inside", out)
+
+
+
+class Place(unittest.TestCase):
+    """Every card, theme or item, gets room to write to its right and below it."""
+    SIZES = [(1320, 900), (1320, 1200), (4000, 700), (1320, 500), (1320, 2000), (2700, 800), (1320, 900),
+             (9000, 600), (1320, 400)]
+
+    def boxes(self, sizes=SIZES):
+        offsets, width, height = build_board.place(sizes, 1320)
+        return [(x, y, w, h) for (x, y), (w, h) in zip(offsets, sizes)], width, height
+
+    def test_no_card_sits_in_another_cards_room(self):
+        boxes, _, _ = self.boxes()
+        gap = 1320 * build_board.H_GAP_K
+        for i, (x, y, w, h) in enumerate(boxes):
+            for j, (x2, y2, w2, h2) in enumerate(boxes):
+                if i == j:
+                    continue
+                clear = (x2 >= x + w + gap or x >= x2 + w2 + gap or
+                         y2 >= y + h + build_board.ROW_GAP_MIN or y >= y2 + h2 + build_board.ROW_GAP_MIN)
+                self.assertTrue(clear, f"{boxes[i]} crowds {boxes[j]}")
+
+    def test_the_room_beside_and_below_every_card_is_inside_what_it_fills(self):
+        boxes, width, height = self.boxes()
+        for x, y, w, h in boxes:
+            self.assertLessEqual(x + w + 1320 * build_board.H_GAP_K, width)
+            self.assertLessEqual(y + h + build_board.ROW_GAP_MIN, height)
+
+    def test_cards_start_on_columns_shared_by_every_section(self):
+        boxes, width, _ = self.boxes()
+        pitch = 1320 * (1 + build_board.H_GAP_K)
+        self.assertEqual({x % pitch for x, _, _, _ in boxes}, {0})
+        self.assertEqual(self.boxes([(1320, 900)])[1], build_board.COLS * pitch)
+
+    def test_a_tall_card_pushes_the_next_row_further_down(self):
+        boxes, _, _ = self.boxes([(1320, 3000)] * (build_board.COLS + 1))
+        self.assertGreaterEqual(boxes[-1][1], 3000 * (1 + build_board.ROW_GAP_K))
+
+    def test_nothing_to_place_fills_no_height(self):
+        self.assertEqual(build_board.place([], 1320)[0::2], ([], 0))
 
 
 if __name__ == "__main__":

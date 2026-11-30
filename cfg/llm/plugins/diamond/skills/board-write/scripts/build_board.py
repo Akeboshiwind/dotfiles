@@ -7,7 +7,7 @@ Card JPEGs go in '<Name> cards/' beside the board. Image 'file' paths resolve ag
 catalogue's folder). The board and its cards are built and checked in a hidden folder at the vault root, and
 moved into place only once the check passes. An existing board or cards folder is never touched.
 """
-import argparse, collections, hashlib, json, os, random, shutil, subprocess, sys, tempfile, time
+import argparse, collections, hashlib, json, math, os, random, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_board
@@ -16,8 +16,11 @@ from render_cards import PAPER, EDGE, INK, MUTED
 
 SUFFIX = ".excalidraw.md"
 SCALE = 1.5          # card pixels to canvas units: room to draw on each picture
-GAP, ROW_MAX, SECTION_GAP, FRAME_PAD = 120, 9000, 400, 160
-THEME_COLS = 6
+SECTION_GAP, FRAME_PAD = 400, 160
+THEME_W, THEME_H = 1420, 580
+COLS = 4                            # one grid for the themes and every section
+H_GAP_K = 1.5                       # room to write right of a card, in column widths
+ROW_GAP_K, ROW_GAP_MIN = 0.6, 600   # room to write below a row, in its tallest card's heights
 
 
 class Target:
@@ -111,25 +114,22 @@ class Canvas:
         return e
 
 
-def place(sizes):
-    """Offsets for boxes of the given (width, height), row by row, and the width and height they fill."""
-    rows, row, row_w = [], [], 0
-    for i, (w, h) in enumerate(sizes):
-        if row and row_w + GAP + w > ROW_MAX:
-            rows.append(row)
-            row, row_w = [], 0
-        row_w += (GAP if row else 0) + w
-        row.append(i)
-    rows.append(row)
-    offsets, width, y = [None] * len(sizes), 0, 0
-    for r in rows:
-        x = 0
-        for i in r:
-            offsets[i] = (x, y)
-            x += sizes[i][0] + GAP
-        width = max(width, x - GAP)
-        y += max((sizes[i][1] for i in r), default=0) + GAP
-    return offsets, width, y - GAP
+def place(sizes, base):
+    """Offsets for cards of the given (width, height) on a grid of COLS columns, and the width and height they
+    fill, room included. A card gets H_GAP_K * base to its right; one wider than a column takes the next ones too."""
+    pitch, gap = base * (1 + H_GAP_K), base * H_GAP_K
+    offsets, slot, y, tallest = [], 0, 0, 0
+    for w, h in sizes:
+        span = min(COLS, math.ceil((w + gap) / pitch))
+        if slot + span > COLS:
+            y += tallest + max(ROW_GAP_MIN, ROW_GAP_K * tallest)
+            slot, tallest = 0, 0
+        offsets.append((slot * pitch, y))
+        slot, tallest = slot + span, max(tallest, h)
+    if sizes:
+        y += tallest + max(ROW_GAP_MIN, ROW_GAP_K * tallest)
+    width = max([COLS * pitch] + [x + w + gap for (x, _), (w, _) in zip(offsets, sizes)])
+    return offsets, width, y
 
 
 def layout(cat, cards_dir, vault):
@@ -142,16 +142,7 @@ def layout(cat, cards_dir, vault):
     c.text(0, 230, sub, 44, 7000, color=MUTED)
     y = 420
     themes = cat.get("themes", [])
-    for i, t in enumerate(themes):
-        tx, ty = (i % THEME_COLS) * 1500, y + (i // THEME_COLS) * 640
-        g = c.uid()
-        c.add("rectangle", tx, ty, 1420, 580, backgroundColor=PAPER, strokeColor=EDGE, roundness={"type": 3},
-              groupIds=[g])
-        c.text(tx + 50, ty + 44, wrap(t["title"], 34), 56, 1320, family=1, groupIds=[g])
-        c.text(tx + 50, ty + 200, wrap(t.get("body", ""), 62), 34, 1320, groupIds=[g])
-        c.text(tx + 50, ty + 460, wrap(", ".join(t.get("refs", [])), 80), 28, 1320, color=MUTED, groupIds=[g])
-    if themes:
-        y += -(-len(themes) // THEME_COLS) * 640 + SECTION_GAP
+    sections = []
     for sec in cat["sections"]:
         cards = []
         for item in sec["items"]:
@@ -159,7 +150,22 @@ def layout(cat, cards_dir, vault):
             w, h = render_cards.image_size(path)
             pixels += w * h
             cards.append((item, path, w * SCALE, h * SCALE))
-        offsets, cards_w, cards_h = place([(w, h) for _, _, w, h in cards])
+        sections.append((sec, cards))
+    widths = sorted(w for _, cards in sections for _, _, w, _ in cards) or [THEME_W]
+    base = max(THEME_W, widths[len(widths) // 2])
+    offsets, _, themes_h = place([(THEME_W, THEME_H)] * len(themes), base)
+    for t, (dx, dy) in zip(themes, offsets):
+        tx, ty = FRAME_PAD + dx, y + dy
+        g = c.uid()
+        c.add("rectangle", tx, ty, THEME_W, THEME_H, backgroundColor=PAPER, strokeColor=EDGE, roundness={"type": 3},
+              groupIds=[g])
+        c.text(tx + 50, ty + 44, wrap(t["title"], 34), 56, 1320, family=1, groupIds=[g])
+        c.text(tx + 50, ty + 200, wrap(t.get("body", ""), 62), 34, 1320, groupIds=[g])
+        c.text(tx + 50, ty + 460, wrap(", ".join(t.get("refs", [])), 80), 28, 1320, color=MUTED, groupIds=[g])
+    if themes:
+        y += themes_h + SECTION_GAP
+    for sec, cards in sections:
+        offsets, cards_w, cards_h = place([(w, h) for _, _, w, h in cards], base)
         heading = sec["title"] + (" — " + sec["note"] if sec.get("note") else "")
         width = max(2000, cards_w) + 2 * FRAME_PAD
         height = cards_h + 2 * FRAME_PAD + 220
