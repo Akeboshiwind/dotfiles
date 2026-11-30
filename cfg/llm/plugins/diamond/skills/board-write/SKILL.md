@@ -39,7 +39,12 @@ The `MB decoded in memory` line is what an iPad holds when the board opens. Abou
 
 ## Layout
 
-One canvas: the title and subtitle, then the themes as cards in a grid six wide, then a named **frame per section** holding its heading and one card image per item. Each card is a group of its own, so dragging moves the whole card, including between frames. Cards are drawn at 1.5 times their pixel size, big enough to draw on. A card's link is its item's `link`.
+One canvas: the title and subtitle, then the themes as cards, then a named **frame per section** holding its heading and one card image per item. Each card is a group of its own, so dragging moves the whole card, including between frames. Cards are drawn at 1.5 times their pixel size, big enough to draw on. A card's link is its item's `link`.
+
+**Every card, theme or item, has room beside it for the user's handwriting**, so board-read can tell which card a note belongs to:
+
+- The themes and every section share **one grid of 4 columns**. A column fits a theme card or the median item card, whichever is wider, and a column's width again times 1.5 is left free to the right of it. A card wider than a column takes the next columns too.
+- Below each row is left free 0.6 times its tallest card, and at least 600.
 
 ## Fonts
 
