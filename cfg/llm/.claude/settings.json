@@ -13,7 +13,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "clj-paren-repair-claude-hook"
+            "command": "$HOME/.local/bin/clj-paren-repair-claude-hook"
           }
         ]
       }
@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "clj-paren-repair-claude-hook"
+            "command": "$HOME/.local/bin/clj-paren-repair-claude-hook"
           }
         ]
       }
@@ -34,7 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "clj-paren-repair-claude-hook"
+            "command": "$HOME/.local/bin/clj-paren-repair-claude-hook"
           }
         ]
       }
