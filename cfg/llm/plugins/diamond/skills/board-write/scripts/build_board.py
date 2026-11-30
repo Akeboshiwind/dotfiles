@@ -111,6 +111,27 @@ class Canvas:
         return e
 
 
+def place(sizes):
+    """Offsets for boxes of the given (width, height), row by row, and the width and height they fill."""
+    rows, row, row_w = [], [], 0
+    for i, (w, h) in enumerate(sizes):
+        if row and row_w + GAP + w > ROW_MAX:
+            rows.append(row)
+            row, row_w = [], 0
+        row_w += (GAP if row else 0) + w
+        row.append(i)
+    rows.append(row)
+    offsets, width, y = [None] * len(sizes), 0, 0
+    for r in rows:
+        x = 0
+        for i in r:
+            offsets[i] = (x, y)
+            x += sizes[i][0] + GAP
+        width = max(width, x - GAP)
+        y += max((sizes[i][1] for i in r), default=0) + GAP
+    return offsets, width, y - GAP
+
+
 def layout(cat, cards_dir, vault):
     """Lay the board out; returns the canvas, its embedded files (id to vault path) and the card pixel count."""
     c, files, pixels = Canvas(), {}, 0
@@ -138,31 +159,19 @@ def layout(cat, cards_dir, vault):
             w, h = render_cards.image_size(path)
             pixels += w * h
             cards.append((item, path, w * SCALE, h * SCALE))
-        rows, row, row_w = [], [], 0
-        for card in cards:
-            if row and row_w + GAP + card[2] > ROW_MAX:
-                rows.append(row)
-                row, row_w = [], 0
-            row_w += (GAP if row else 0) + card[2]
-            row.append(card)
-        rows.append(row)
+        offsets, cards_w, cards_h = place([(w, h) for _, _, w, h in cards])
         heading = sec["title"] + (" — " + sec["note"] if sec.get("note") else "")
-        width = max(2000, max(sum(k[2] for k in r) + GAP * (len(r) - 1) for r in rows)) + 2 * FRAME_PAD
-        height = sum(max((k[3] for k in r), default=0) for r in rows) + GAP * (len(rows) - 1) + 2 * FRAME_PAD + 220
+        width = max(2000, cards_w) + 2 * FRAME_PAD
+        height = cards_h + 2 * FRAME_PAD + 220
         frame = c.add("frame", 0, y, width, height, name=sec["title"])
         c.text(FRAME_PAD, y + FRAME_PAD - 40, heading, 96, width - 2 * FRAME_PAD, family=1, frameId=frame["id"])
-        cy = y + FRAME_PAD + 200
-        for r in rows:
-            cx = FRAME_PAD
-            for item, path, w, h in r:
-                with open(path, "rb") as f:
-                    fid = hashlib.sha1(f.read()).hexdigest()
-                files[fid] = os.path.relpath(path, vault).replace(os.sep, "/")
-                # A group of its own, so dragging moves the whole card out of the frame.
-                c.add("image", cx, cy, w, h, fileId=fid, status="saved", scale=[1, 1], crop=None,
-                      frameId=frame["id"], groupIds=[c.uid()], link=item.get("link"))
-                cx += w + GAP
-            cy += max((k[3] for k in r), default=0) + GAP
+        for (item, path, w, h), (dx, dy) in zip(cards, offsets):
+            with open(path, "rb") as f:
+                fid = hashlib.sha1(f.read()).hexdigest()
+            files[fid] = os.path.relpath(path, vault).replace(os.sep, "/")
+            # A group of its own, so dragging moves the whole card out of the frame.
+            c.add("image", FRAME_PAD + dx, y + FRAME_PAD + 200 + dy, w, h, fileId=fid, status="saved", scale=[1, 1],
+                  crop=None, frameId=frame["id"], groupIds=[c.uid()], link=item.get("link"))
         y += height + SECTION_GAP
     return c, files, pixels
 
