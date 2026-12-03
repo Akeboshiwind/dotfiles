@@ -62,7 +62,14 @@
                 (get current "AppleEnabledInputSources")))
    :message "Australian keyboard layout is not enabled"
    :instructions ["Open System Settings > Keyboard > Input Sources > Edit"
-                  "Add Australian keyboard layout"]}}
+                  "Add Australian keyboard layout"]}
+  :spotlight-excluded
+  {:src "bash cfg/macos/spotlight-excluded.sh ~/prog"
+   :message "Spotlight is indexing a folder it should not"
+   :instructions ["Open System Settings > Spotlight > Search Privacy"
+                  "Add each folder passed to spotlight-excluded.sh in this assert's :src (cfg/macos/manifest.edn)"
+                  "Restart Spotlight: sudo killall mds"
+                  "Find which folder is still indexed: bash cfg/macos/spotlight-excluded.sh <folders>"]}}
 
  :osx/defaults
  {:global {:domain "NSGlobalDomain"
