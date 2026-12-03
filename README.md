@@ -96,12 +96,14 @@ syn --dry-run    # Preview without executing
 | Action | Description | Options |
 |--------|-------------|---------|
 | `:osx/defaults` | macOS defaults | `:domain`, `:settings` or `:key`/`:value` |
+| `:osx/shells` | Shell paths listed in `/etc/shells` (appends with `sudo`) | - |
 | `:brew/service` | Homebrew services | `:restart`, `:sudo` |
 
 ```clojure
 {:osx/defaults {:dock {:domain "com.apple.dock"
                        :settings {:autohide true
                                   :tilesize 48}}}
+ :osx/shells {"/opt/homebrew/bin/fish" {}}
  :brew/service {:postgresql {:restart true}}}
 ```
 

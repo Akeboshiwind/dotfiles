@@ -112,11 +112,19 @@
                       [:osx :read domain (name k)]))))
         declared))
 
+(defn listed-shells
+  [text]
+  (into #{}
+        (comp (map str/trim)
+              (remove #(or (str/blank? %) (str/starts-with? % "#"))))
+        (str/split-lines text)))
+
 (defmethod a/run-query :osx [[_ what domain k]]
   (case what
     :domain (defaults/read-domain domain)
     :read (sh/query! "osx/defaults check" {:continue true}
-                     ["defaults" "read" domain k])))
+                     ["defaults" "read" domain k])
+    :shells (listed-shells (slurp "/etc/shells"))))
 
 (defmethod a/check :osx/defaults [_ _key {:keys [domain] :as opts} facts]
   (reduce (fn [acc [k value]]
@@ -148,3 +156,18 @@
                  {:action [:osx/defaults config-name]
                   :label (name config-name)
                   :status :ok}))))
+
+(defmethod a/requires :osx/shells [_] nil)
+
+(defmethod a/queries :osx/shells [_ _declared] #{[:osx :shells]})
+
+(defmethod a/check :osx/shells [_ path _opts facts]
+  (if (contains? (f/value facts [:osx :shells]) path)
+    o/satisfied
+    (o/drift :missing)))
+
+(defmethod a/install! :osx/shells [_ opts items _facts]
+  (a/simple-install :osx/shells opts "Listing shells in /etc/shells"
+                    (fn [path _] path)
+                    (fn [path _] ["sudo" "sh" "-c" "[ -z \"$(tail -c1 /etc/shells)\" ] || echo >> /etc/shells; printf '%s\\n' \"$1\" >> /etc/shells" "sh" path])
+                    items))
