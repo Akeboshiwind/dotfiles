@@ -105,6 +105,12 @@
 
 (defmethod manifest :default [_] nil)
 
+(defmulti singular?
+  "Whether the manifest may declare at most one item of this type."
+  identity)
+
+(defmethod singular? :default [_] false)
+
 (defmulti extras-queries
   "The set of query keys `extras` reads for an exclusive manager. Pure."
   identity)

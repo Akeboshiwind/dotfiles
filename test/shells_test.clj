@@ -3,6 +3,7 @@
             [actions :as a]
             [actions.osx :as osx]
             [outcome :as o]
+            [plan :as p]
             [registry]
             [support]))
 
@@ -69,3 +70,19 @@
     (with-redefs [a/exec! (fn [_ cmd] (swap! calls conj cmd) {:exit 0})]
       (with-out-str (doall (a/install! :osx/login-shell {} {fish {}} {}))))
     (is (= [["chsh" "-s" fish]] @calls))))
+
+(defn- module [source step] {:step step :source source})
+
+(deftest login-shell-at-most-one-test
+  (testing "one login shell is planned"
+    (is (= {fish {}}
+           (:osx/login-shell (:merged (p/merge-layers [(module "cfg/fish" {:osx/login-shell {fish {}}})]))))))
+
+  (testing "two login shells in one module are rejected"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"More than one :osx/login-shell"
+          (p/merge-layers [(module "cfg/fish" {:osx/login-shell {fish {} "/bin/zsh" {}}})]))))
+
+  (testing "two login shells across modules are rejected"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"More than one :osx/login-shell"
+          (p/merge-layers [(module "cfg/fish" {:osx/login-shell {fish {}}})
+                           (module "cfg/zsh" {:osx/login-shell {"/bin/zsh" {}}})])))))

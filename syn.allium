@@ -67,8 +67,12 @@ entity Manifest {
     references_undefined_secret: Boolean  -- some module refers to a secret key
                                           -- that is not defined
     has_escaping_source: modules.any(m => m.has_escaping_source)
+    declares_a_singular_type_twice: Boolean -- more than one item of an action type
+                                          -- that admits at most one, across all
+                                          -- modules
 
     can_assemble: not references_undefined_secret and not has_escaping_source
+        and not declares_a_singular_type_twice
     assembly_error: String?               -- null when the manifest assembles
                                           -- cleanly; otherwise the specific reason
                                           -- it cannot be (e.g. "Secret not found:
@@ -445,11 +449,24 @@ rule PathEscapeAbortsRun {
         -- directory is rejected. Absolute and ~-prefixed paths are exempt.
 }
 
+rule SingularTypeDeclaredTwiceAbortsRun {
+    when: run: Run.status becomes planning
+    requires: run.status = planning
+    requires: run.mode != show
+    requires: manifest.declares_a_singular_type_twice
+    ensures: run.status = aborted
+    @guidance
+        -- The login shell is singular: a user has one. Two declarations are
+        -- rejected rather than planned whether one module or two make them,
+        -- since applying both would leave whichever ran last.
+}
+
 rule AssemblePlan {
     when: run: Run.status becomes planning
     requires: run.mode = plan or run.fresh   -- the live path only; a default apply replays
     requires: not manifest.has_escaping_source
     requires: not manifest.references_undefined_secret
+    requires: not manifest.declares_a_singular_type_twice
 
     -- One Action is created per declared item across all module manifests,
     -- identified by (action type, key). Relative source paths are resolved

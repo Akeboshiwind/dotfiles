@@ -97,7 +97,7 @@ syn --dry-run    # Preview without executing
 |--------|-------------|---------|
 | `:osx/defaults` | macOS defaults | `:domain`, `:settings` or `:key`/`:value` |
 | `:osx/shells` | Shell paths listed in `/etc/shells` (appends with `sudo`) | - |
-| `:osx/login-shell` | The user's login shell (`chsh -s`, which prompts for the password; the shell must be in `/etc/shells`) | - |
+| `:osx/login-shell` | The user's login shell (`chsh -s`, which prompts for the password; the shell must be in `/etc/shells`). At most one may be declared | - |
 | `:brew/service` | Homebrew services | `:restart`, `:sudo` |
 
 ```clojure

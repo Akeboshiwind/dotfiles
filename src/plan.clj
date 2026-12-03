@@ -1,5 +1,6 @@
 (ns plan
-  (:require [clojure.string :as str]
+  (:require [actions :as a]
+            [clojure.string :as str]
             [clojure.java.io :as io]
             [clojure.set :as set]
             [utils :as u]))
@@ -121,6 +122,16 @@
       (assoc merged :syn/exclusive nodes)
       (dissoc merged :syn/exclusive))))
 
+(defn- reject-plural-singulars
+  [merged]
+  (doseq [[type items] merged
+          :when (and (a/singular? type) (< 1 (count items)))]
+    (throw (ex-info (str "More than one " type " declared: "
+                         (str/join ", " (map pr-str (keys items)))
+                         " (at most one is allowed)")
+                    {:singular type :keys (vec (keys items))})))
+  merged)
+
 (defn merge-layers
   "Merge plugin entries beneath the user's: a user declaration of a
    [type key] replaces a plugin's. Duplicates within a layer are errors.
@@ -129,7 +140,9 @@
   [entries]
   (let [{plugin true user false} (group-by (comp some? :plugin) entries)
         user-merged (merge-steps user)]
-    {:merged (expand-exclusive (merge-with merge (merge-steps plugin) user-merged))
+    {:merged (-> (merge-with merge (merge-steps plugin) user-merged)
+                 reject-plural-singulars
+                 expand-exclusive)
      :errors (concat (find-duplicate-keys user) (find-duplicate-keys plugin))
      :origin (into {}
                    (for [{:keys [plugin step]} plugin

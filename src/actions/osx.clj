@@ -181,6 +181,8 @@
 
 (defmethod a/requires :osx/login-shell [_] nil)
 
+(defmethod a/singular? :osx/login-shell [_] true)
+
 (defmethod a/queries :osx/login-shell [_ _declared] #{[:osx :login-shell]})
 
 (defmethod a/check :osx/login-shell [_ path _opts facts]
