@@ -64,7 +64,6 @@ router=$(ipconfig getoption "$wifi_if" router 2>/dev/null)
 capture system.txt 5 date
 capture system.txt 5 uptime
 capture system.txt 5 sw_vers
-pmset -g log 2>/dev/null | grep -E '\s(Sleep|Wake|DarkWake)\s' | tail -20 > "$out/sleep-wake.txt"
 
 capture interfaces.txt 10 ifconfig -a
 capture interfaces.txt 10 networksetup -getairportnetwork "$wifi_if"
@@ -101,6 +100,61 @@ echo "netdiag: pulling the last hour of system logs (takes a minute)"
 /usr/bin/log show --last 1h --style compact --predicate \
     'process IN {"symptomsd","IPNExtension","Tailscale","openvpn","tunnelblickd","Tunnelblick","configd","mDNSResponder","airportd"} OR (process == "kernel" AND eventMessage CONTAINS[c] "wake")' \
     2>/dev/null | grep -vE 'NSSceneFenceAction' > "$out/system-log-1h.txt"
+
+/usr/bin/log show --last 10m --style compact --predicate \
+    'subsystem == "com.apple.network" AND category == "connection" AND (eventMessage CONTAINS " ready " OR eventMessage CONTAINS "failed_connect" OR eventMessage CONTAINS "timed out")' \
+    2>/dev/null | awk '
+    /^20[0-9][0-9]-/ && match($0, /\[C[0-9]+/) {
+        p = $4; sub(/\[.*/, "", p)
+        id = p substr($0, RSTART + 2, RLENGTH - 2)
+        s = ($0 ~ /failed_connect/) ? "failed" : ($0 ~ /timed out/) ? "timedout" : "ready"
+        if (!((id, s) in seen)) { seen[id, s] = 1; c[p, s]++; t[s]++; procs[p] = 1 }
+    }
+    END {
+        printf "%-40s %6s %7s %9s\n", "process (last 10 min)", "ready", "failed", "timed-out"
+        printf "%-40s %6d %7d %9d\n", "TOTAL", t["ready"], t["failed"], t["timedout"]
+        for (p in procs) printf "%-40s %6d %7d %9d\n", p, c[p, "ready"], c[p, "failed"], c[p, "timedout"] | "sort -k3,3nr -k2,2nr"
+    }' > "$out/connections.txt"
+
+# The 1h log rarely reaches back to the outage's start, and Tailscale's error spam
+# shortens how long macOS keeps any log at all.
+echo "netdiag: building a 12-hour timeline (takes another minute)"
+/usr/bin/log show --last 12h --style compact --predicate \
+    '(process == "IPNExtension" AND eventMessage CONTAINS "UDP is blocked, trying HTTPS") OR (process == "symptomsd" AND eventMessage CONTAINS "LQM filters") OR process == "openvpn" OR (process == "airportd" AND eventMessage CONTAINS "System wake reason:")' \
+    2>/dev/null > "$out/timeline-12h.log"
+
+awk '
+/^20[0-9][0-9]-/ {
+    b = substr($1 " " $2, 1, 15) "0"
+    if (!(b in seen)) { seen[b] = 1; order[++n] = b }
+    if ($0 ~ /System wake reason:/) wake[b]++
+    else if ($0 ~ /UDP is blocked/) udp[b]++
+    else if ($0 ~ /rxRateEMA:/) {
+        r = $0; sub(/.*rxRateEMA: /, "", r); sub(/,.*/, "", r); r += 0
+        if (!(b in rx) || r < rx[b]) rx[b] = r
+    }
+    else if ($4 ~ /^openvpn/) ovpn[b]++
+}
+END {
+    print "Per 10 minutes. ts-udp-blk = Tailscale finding UDP blocked (~100 when the network is dead);"
+    print "min-rx = lowest Wi-Fi receive rate logged (~6 = stalled link); openvpn = log lines (steady ~57 = retry loop)."
+    printf "%-16s %6s %10s %7s %8s\n", "10 min from", "wakes", "ts-udp-blk", "min-rx", "openvpn"
+    for (i = 1; i <= n; i++) {
+        b = order[i]
+        printf "%-16s %6d %10d %7s %8d\n", b, wake[b], udp[b], (b in rx ? sprintf("%.0f", rx[b]) : "-"), ovpn[b]
+    }
+    if (n && udp[order[1]] > 0)
+        print "NOTE: the log already starts mid-outage, so it began before " order[1] "; macOS has discarded the start."
+}' "$out/timeline-12h.log" > "$out/timeline.txt"
+
+{
+    echo "Last sleep/wake since boot (1970 = none):"
+    sysctl kern.sleeptime kern.waketime
+    echo
+    echo "Wakes in the last 12h (from airportd; times to the minute):"
+    sed -nE 's/^([0-9-]+ [0-9:]{5}).*System wake reason: (<[^>]*>).*/\1 \2/p' "$out/timeline-12h.log" | uniq
+} > "$out/sleep-wake.txt"
+gzip "$out/timeline-12h.log"
 
 
 # >> Test each layer
@@ -150,6 +204,16 @@ if curl -s -m 6 --interface "$wifi_if" -o /dev/null http://captive.apple.com; th
     ok "HTTP straight out of $wifi_if, bypassing VPN routes"
 else
     bad "HTTP straight out of $wifi_if"
+fi
+
+read -r conn_ready conn_failed conn_timedout < <(awk '$1 == "TOTAL" {print $2, $3, $4}' "$out/connections.txt")
+conn_bad=$(( ${conn_failed:-0} + ${conn_timedout:-0} ))
+if (( ${conn_ready:-0} + conn_bad == 0 )); then
+    info "apps' connections: none logged in the last 10 min"
+elif (( conn_bad > ${conn_ready:-0} )); then
+    bad "most new connections are failing: ${conn_ready:-0} ready, $conn_bad failed or timed out in 10 min (see connections.txt)"
+else
+    ok "apps' connections: ${conn_ready:-0} ready, $conn_bad failed or timed out in 10 min"
 fi
 
 default_if=$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')
@@ -218,4 +282,4 @@ step "Still broken: quit Tunnelblick, toggle Tailscale off, then turn Wi-Fi off 
 step "Last resort: restart the laptop"
 
 echo
-echo "Saved: $out  (summary.txt has the results above)"
+echo "Saved: $out  (summary.txt has the results above; timeline.txt shows when it started)"
