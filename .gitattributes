@@ -2,3 +2,4 @@ secrets.edn filter=git-crypt diff=git-crypt
 
 # Use bd merge for beads JSONL files
 .beads/issues.jsonl merge=beads
+cfg/llm/t3code/client-settings.json diff=json
