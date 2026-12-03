@@ -40,3 +40,32 @@
     (testing "appends the path to /etc/shells as root on a line of its own, passing it as an argument rather than splicing it into the script"
       (is (= [["sudo" "sh" "-c" "[ -z \"$(tail -c1 /etc/shells)\" ] || echo >> /etc/shells; printf '%s\\n' \"$1\" >> /etc/shells" "sh" fish]]
              @calls)))))
+
+(defn- check-login-shell [current]
+  (a/check :osx/login-shell fish {} (support/facts-of {[:osx :login-shell] current})))
+
+(deftest login-shell-queries-test
+  (is (= #{[:osx :login-shell]} (a/queries :osx/login-shell {fish {}}))))
+
+(deftest login-shell-check-test
+  (testing "the login shell is the path → satisfied"
+    (is (o/satisfied? (check-login-shell fish))))
+
+  (testing "another login shell → drift"
+    (is (o/drift? (check-login-shell "/bin/zsh"))))
+
+  (testing "no login shell read → drift"
+    (is (o/drift? (check-login-shell nil)))))
+
+(deftest user-shell-test
+  (testing "dscl's UserShell attribute is the login shell"
+    (is (= "/bin/zsh" (osx/user-shell "UserShell: /bin/zsh\n"))))
+
+  (testing "output without the attribute is no login shell"
+    (is (nil? (osx/user-shell "No such key: UserShell\n")))))
+
+(deftest login-shell-install-test
+  (let [calls (atom [])]
+    (with-redefs [a/exec! (fn [_ cmd] (swap! calls conj cmd) {:exit 0})]
+      (with-out-str (doall (a/install! :osx/login-shell {} {fish {}} {}))))
+    (is (= [["chsh" "-s" fish]] @calls))))

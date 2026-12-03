@@ -97,6 +97,7 @@ syn --dry-run    # Preview without executing
 |--------|-------------|---------|
 | `:osx/defaults` | macOS defaults | `:domain`, `:settings` or `:key`/`:value` |
 | `:osx/shells` | Shell paths listed in `/etc/shells` (appends with `sudo`) | - |
+| `:osx/login-shell` | The user's login shell (`chsh -s`, which prompts for the password; the shell must be in `/etc/shells`) | - |
 | `:brew/service` | Homebrew services | `:restart`, `:sudo` |
 
 ```clojure
@@ -104,6 +105,7 @@ syn --dry-run    # Preview without executing
                        :settings {:autohide true
                                   :tilesize 48}}}
  :osx/shells {"/opt/homebrew/bin/fish" {}}
+ :osx/login-shell {"/opt/homebrew/bin/fish" {:dep/requires #{[:osx/shells "/opt/homebrew/bin/fish"]}}}
  :brew/service {:postgresql {:restart true}}}
 ```
 

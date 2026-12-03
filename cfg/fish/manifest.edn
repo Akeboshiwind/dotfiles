@@ -1,3 +1,4 @@
 {:pkg/brew {:fish {}}
  :osx/shells {"/opt/homebrew/bin/fish" {:dep/requires #{[:pkg/brew :fish]}}}
+ :osx/login-shell {"/opt/homebrew/bin/fish" {:dep/requires #{[:osx/shells "/opt/homebrew/bin/fish"]}}}
  :fs/symlink-folder {"~/.config" "./.config"}}
