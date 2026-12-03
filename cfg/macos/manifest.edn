@@ -10,7 +10,7 @@
             :google-chrome {}
             :alcove {}
             :swish {}
-            :soundsource {}
+            ;:soundsource {}
             ;; Fonts
             :font-ia-writer-mono {}
             :font-ia-writer-duo {}
