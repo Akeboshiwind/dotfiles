@@ -7,7 +7,7 @@
 [user]
     name = Oliver Marshall
     email = olivershawmarshall@gmail.com
-	signingKey = ~/.ssh/macbook_work.pub
+	signingKey = ~/.ssh/macbook_work_rsa_4096.pub
 
 [gpg]
     format = ssh
