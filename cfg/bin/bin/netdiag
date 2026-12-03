@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# netdiag - snapshot network state during an outage, then say what to try before restarting
+
+set -u
+
+usage() {
+    cat << USAGE
+'netdiag' collects what's needed to diagnose a "no internet" outage, tests each
+layer (Wi-Fi link, router, internet by IP, DNS, VPNs), and prints the steps to
+try before restarting.
+
+Run it *before* you change anything: quitting Tunnelblick or restarting erases
+the evidence. Results are kept under ~/Library/Logs/netdiag/, which survives a
+restart.
+
+Usage: netdiag [OPTIONS]
+
+Options:
+    -h, --help   Display this help and exit
+    --no-sudo    Skip the checks that need sudo (wdutil, pfctl)
+USAGE
+}
+
+use_sudo=1
+for arg in "$@"; do
+    case "$arg" in
+        -h|--help) usage; exit 0 ;;
+        --no-sudo) use_sudo=0 ;;
+        *) echo "netdiag: unknown option '$arg'" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+
+# >> Utils
+
+out="$HOME/Library/Logs/netdiag/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$out"
+
+# macOS has no `timeout`; anything touching the network can hang during an outage.
+t() { local secs=$1; shift; perl -e 'alarm shift; exec @ARGV' "$secs" "$@"; }
+
+# capture FILE SECS CMD... : run CMD with a time limit, saving output and the command line
+capture() {
+    local file=$1 secs=$2; shift 2
+    { echo "\$ $*"; t "$secs" "$@" 2>&1; echo "[exit $?]"; } >> "$out/$file"
+}
+
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; report "  ok   $*"; }
+bad()  { printf '  \033[31m✗\033[0m %s\n' "$*"; report "  FAIL $*"; }
+info() { printf '    %s\n' "$*"; report "       $*"; }
+report() { echo "$*" >> "$out/summary.txt"; }
+
+ts_cli=$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale)
+
+
+# >> Collect
+
+echo "netdiag: collecting into $out"
+
+wifi_if=$(networksetup -listallhardwareports | awk '/Wi-Fi/{getline; print $2}')
+wifi_if=${wifi_if:-en0}
+router=$(ipconfig getoption "$wifi_if" router 2>/dev/null)
+
+capture system.txt 5 date
+capture system.txt 5 uptime
+capture system.txt 5 sw_vers
+pmset -g log 2>/dev/null | grep -E '\s(Sleep|Wake|DarkWake)\s' | tail -20 > "$out/sleep-wake.txt"
+
+capture interfaces.txt 10 ifconfig -a
+capture interfaces.txt 10 networksetup -getairportnetwork "$wifi_if"
+capture interfaces.txt 20 system_profiler SPAirPortDataType
+capture routes.txt 10 netstat -rn
+capture routes.txt 5 route -n get default
+capture routes.txt 5 route -n get 1.1.1.1
+capture neighbours.txt 10 arp -an
+capture neighbours.txt 10 ndp -an
+capture dns.txt 10 scutil --dns
+capture dns.txt 10 scutil --nwi
+capture dns.txt 10 scutil --proxy
+ls /etc/resolver > "$out/etc-resolver.txt" 2>&1
+
+capture tailscale.txt 10 "$ts_cli" status
+capture tailscale.txt 10 "$ts_cli" dns status
+capture tailscale.txt 10 "$ts_cli" debug prefs
+capture tailscale.txt 20 "$ts_cli" netcheck
+
+capture vpn.txt 5 pgrep -lf openvpn
+capture vpn.txt 5 pgrep -lf Tunnelblick
+mkdir -p "$out/tunnelblick-logs"
+cp /Library/Application\ Support/Tunnelblick/Logs/* "$out/tunnelblick-logs/" 2>/dev/null
+
+if (( use_sudo )) && { sudo -n true 2>/dev/null || { [ -t 0 ] && echo "netdiag: sudo for wdutil/pfctl (Ctrl-C to skip)" && sudo -v; }; }; then
+    capture wifi-wdutil.txt 20 sudo wdutil info
+    capture pf.txt 10 sudo pfctl -s info
+    capture pf.txt 10 sudo pfctl -s rules
+else
+    echo "skipped: no sudo" > "$out/wifi-wdutil.txt"
+fi
+
+echo "netdiag: pulling the last hour of system logs (takes a minute)"
+/usr/bin/log show --last 1h --style compact --predicate \
+    'process IN {"symptomsd","IPNExtension","Tailscale","openvpn","tunnelblickd","Tunnelblick","configd","mDNSResponder","airportd"} OR (process == "kernel" AND eventMessage CONTAINS[c] "wake")' \
+    2>/dev/null | grep -vE 'NSSceneFenceAction' > "$out/system-log-1h.txt"
+
+
+# >> Test each layer
+
+echo
+echo "Checks ($(date '+%F %T')):"
+report "netdiag $(date '+%F %T')"
+
+ping_ok()  { t 6 ping -c 2 -t 4 "$1" >> "$out/tests.txt" 2>&1; }
+ping6_ok() { t 6 ping6 -c 2 "$1" >> "$out/tests.txt" 2>&1; }
+dig_ok()   { t 6 dig +time=2 +tries=1 +short "$@" | grep -qE '^[0-9a-f.:]+$'; }
+tcp_ok()   { t 6 nc -z -G 4 "$1" "$2" >> "$out/tests.txt" 2>&1; }
+
+# Wi-Fi link: symptomsd logs the receive rate; ~6 Mb/s means only the router's
+# beacons are arriving, no data (the 2026-12-03 outage).
+lqm=$(grep 'LQM filters' "$out/system-log-1h.txt" | tail -1)
+rx=$(sed -nE 's/.*rxRateEMA: ([0-9.]+).*/\1/p' <<< "$lqm")
+tx=$(sed -nE 's/.*txRateEMA: ([0-9.]+).*/\1/p' <<< "$lqm")
+rssi=$(sed -nE 's/.*rssiEMA: (-?[0-9.]+).*/\1/p' <<< "$lqm")
+stalls=$(grep 'Realtime LQM changed' "$out/system-log-1h.txt" | tail -1 | sed -nE 's/.*data-stalls ([0-9.]+).*/\1/p')
+wifi_stalled=0
+if [ -z "$rx" ]; then
+    info "Wi-Fi rates: not logged in the last hour"
+elif awk "BEGIN{exit !($rx < 20)}"; then
+    wifi_stalled=1
+    bad "Wi-Fi receiving almost nothing: rx ${rx} Mb/s, tx ${tx} Mb/s, signal ${rssi} dBm, data stalls ${stalls:-?}"
+else
+    ok "Wi-Fi rates: rx ${rx} Mb/s, tx ${tx} Mb/s, signal ${rssi} dBm"
+fi
+
+if [ -z "$router" ]; then
+    bad "no router (DHCP) on $wifi_if"; router_ok=0
+elif ping_ok "$router"; then
+    ok "router $router answers ping"; router_ok=1
+else
+    bad "router $router does not answer ping"; router_ok=0
+fi
+
+if ping_ok 1.1.1.1 || tcp_ok 1.1.1.1 443; then
+    ok "internet by IP (1.1.1.1)"; ip_ok=1
+else
+    bad "internet by IP (1.1.1.1)"; ip_ok=0
+fi
+if ping6_ok 2606:4700:4700::1111; then ok "internet by IPv6"; else info "IPv6 to 2606:4700:4700::1111 failed (may be normal)"; fi
+
+if curl -s -m 6 --interface "$wifi_if" -o /dev/null http://captive.apple.com; then
+    ok "HTTP straight out of $wifi_if, bypassing VPN routes"
+else
+    bad "HTTP straight out of $wifi_if"
+fi
+
+default_if=$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')
+if [[ "$default_if" == utun* ]]; then
+    bad "default route goes into a tunnel ($default_if): a VPN is capturing all traffic"; route_hijack=1
+else
+    ok "default route via ${default_if:-?}"; route_hijack=0
+fi
+
+if dig_ok @1.1.1.1 example.com; then ok "public DNS (1.1.1.1) answers"; public_dns=1; else bad "public DNS (1.1.1.1)"; public_dns=0; fi
+if [ -n "$router" ] && dig_ok @"$router" example.com; then ok "router DNS answers"; else bad "router DNS ($router)"; fi
+if t 8 dscacheutil -q host -a name example.com | grep -q ip_address; then
+    ok "system resolver (what apps use)"; sys_dns=1
+else
+    bad "system resolver (what apps use)"; sys_dns=0
+fi
+
+vpn_dns=0
+if grep -q '172\.18\.254' "$out/dns.txt"; then bad "GD VPN DNS (172.18.254.x) is in the system DNS config"; vpn_dns=1; fi
+
+ts_dns=0
+if grep -q 'nameserver\[0\] : 100\.100\.100\.100' "$out/dns.txt"; then
+    if dig_ok @100.100.100.100 example.com; then ok "Tailscale DNS (100.100.100.100) answers"
+    else bad "Tailscale DNS (100.100.100.100) is the system resolver and isn't answering"; ts_dns=1; fi
+fi
+
+if pgrep -x openvpn > /dev/null; then
+    info "openvpn running; Tunnelblick logs copied (they're erased when Tunnelblick restarts)"
+fi
+
+
+gzip "$out/system-log-1h.txt"
+
+
+# >> Advice
+
+echo
+echo "What to try, in order (re-run netdiag after each):"
+report ""
+report "Advice:"
+n=0
+step() { n=$((n + 1)); printf '  %d. %s\n' "$n" "$*"; report "  $n. $*"; }
+
+if (( wifi_stalled || ! router_ok )); then
+    step "Wi-Fi link is broken. Turn Wi-Fi off and on: networksetup -setairportpower $wifi_if off; sleep 3; networksetup -setairportpower $wifi_if on"
+    step "If that fails, forget and rejoin the network, or check whether other devices at home have internet (if not, restart the router)"
+elif (( route_hijack )); then
+    step "Disconnect the VPN in Tunnelblick (or quit it) so the default route returns to $wifi_if"
+elif (( ! ip_ok )); then
+    step "Router reachable but the internet isn't: check other devices; if they're offline too, restart the router"
+    step "Disconnect Tunnelblick and toggle Tailscale off, then re-test"
+elif (( ! sys_dns )); then
+    if (( vpn_dns )); then
+        step "Leftover GD VPN DNS: disconnect Tunnelblick, then: sudo killall -HUP mDNSResponder"
+    fi
+    if (( ts_dns )); then
+        step "Tailscale DNS is down: toggle Tailscale off and on (or: tailscale set --accept-dns=false)"
+    fi
+    if (( public_dns )); then
+        step "DNS works directly but not through macOS: sudo killall -HUP mDNSResponder"
+    fi
+else
+    step "Network looks healthy from here. If one app still fails, restart that app (in Chrome: chrome://net-internals/#sockets → Flush socket pools)"
+fi
+step "Still broken: quit Tunnelblick, toggle Tailscale off, then turn Wi-Fi off and on"
+step "Last resort: restart the laptop"
+
+echo
+echo "Saved: $out  (summary.txt has the results above)"
