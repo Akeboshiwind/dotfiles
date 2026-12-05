@@ -62,17 +62,6 @@ y = 0
 
 
 
-# >> Shell
-
-[terminal.shell]
-program = "zsh"
-args = [
-  "--login",
-  "-c", "exec fish"
-]
-
-
-
 # >> Env
 
 [env]

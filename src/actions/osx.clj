@@ -190,8 +190,20 @@
     o/satisfied
     (o/drift :wrong)))
 
+(def ^:private log-out-advice
+  "Log out of macOS and back in: GUI apps inherit SHELL from the login session, so restarting them isn't enough.")
+
 (defmethod a/install! :osx/login-shell [_ opts items _facts]
-  (a/simple-install :osx/login-shell opts "Setting the login shell"
-                    (fn [path _] path)
-                    (fn [path _] ["chsh" "-s" path])
-                    items))
+  (d/section "Setting the login shell"
+             (for [[path _] items
+                   :let [{:keys [exit err]} (a/exec! opts ["chsh" "-s" path])]]
+               (if (zero? exit)
+                 {:action [:osx/login-shell path]
+                  :label path
+                  :status :ok
+                  :message err
+                  :detail [log-out-advice]}
+                 {:action [:osx/login-shell path]
+                  :label path
+                  :status :error
+                  :message err}))))
