@@ -71,6 +71,25 @@
       (with-out-str (doall (a/install! :osx/login-shell {} {fish {}} {}))))
     (is (= [["chsh" "-s" fish]] @calls))))
 
+(defn- install-login-shell [exit]
+  (with-redefs [a/exec! (fn [_ _] {:exit exit})]
+    (let [results (atom nil)
+          out (with-out-str (reset! results (doall (a/install! :osx/login-shell {} {fish {}} {}))))]
+      {:out out :result (first @results)})))
+
+(deftest login-shell-install-advice-test
+  (testing "a changed login shell → syn advises logging out of macOS, since GUI apps inherit SHELL from the login session"
+    (let [{:keys [out result]} (install-login-shell 0)]
+      (is (= :ok (:status result)))
+      (is (= 1 (count (:detail result))))
+      (is (re-find #"(?i)log out" out))))
+
+  (testing "a failed chsh → no advice"
+    (let [{:keys [out result]} (install-login-shell 1)]
+      (is (= :error (:status result)))
+      (is (empty? (:detail result)))
+      (is (not (re-find #"(?i)log out" out))))))
+
 (defn- module [source step] {:step step :source source})
 
 (deftest login-shell-at-most-one-test
