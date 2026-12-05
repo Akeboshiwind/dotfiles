@@ -28,4 +28,8 @@
                  :chill {:dep/requires #{[:claude/marketplace :juxt]}}
                  :diamond {:dep/requires #{[:claude/marketplace :dotfiles]}}
                  :gradle-tests {:dep/requires #{[:claude/marketplace :xtdb]}}}
- :fs/symlink-folder {"~/.claude" "./.claude"}}
+ :fs/symlink-folder {"~/.claude" "./.claude"}
+ ; desktop-settings.json is left out: it holds window bounds, rewritten on every move
+ :fs/symlink {"~/.t3/userdata/settings.json" "./t3code/settings.json"
+              "~/.t3/userdata/keybindings.json" "./t3code/keybindings.json"
+              "~/.t3/userdata/client-settings.json" "./t3code/client-settings.json"}}

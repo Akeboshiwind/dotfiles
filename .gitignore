@@ -6,3 +6,6 @@
 
 .allium-loop/
 cfg/llm/plugins/diamond/**/__pycache__/
+
+cfg/llm/t3code/t3-write-*/
+cfg/llm/t3code/*.tmp

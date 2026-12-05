@@ -1,0 +1,48 @@
+{
+  "favorites": [
+    {
+      "provider": "claudeAgent",
+      "model": "claude-opus-5-5"
+    },
+    {
+      "provider": "claudeAgent",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "provider": "claudeAgent",
+      "model": "claude-mythos-5-2"
+    }
+  ],
+  "worktreeCleanup": {
+    "mode": "custom",
+    "rules": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": 30,
+      "worktreeSettledAfterDays": 0,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": true,
+      "worktreeUnchanged": false
+    }
+  },
+  "defaultRuntimeMode": "auto",
+  "projectSettingsFolded": true,
+  "idleCompaction": "off",
+  "defaultThreadEnvMode": "worktree",
+  "addProjectBaseDirectory": "~/prog/akeboshiwind",
+  "providerInstances": {
+    "claudeAgent": {
+      "driver": "claudeAgent",
+      "enabled": true,
+      "config": {
+        "binaryPath": "/Users/osm/.local/share/mise/shims/claude",
+        "homePath": "",
+        "customModels": [],
+        "launchArgs": ""
+      }
+    },
+    "codex": {
+      "driver": "codex",
+      "enabled": false
+    }
+  }
+}
