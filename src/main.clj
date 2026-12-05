@@ -223,6 +223,9 @@
             (or (:missing data) (:undeclared data) (:cycles data) (:duplicates data))
             (println (format-graph-errors data))
 
+            (:singular data)
+            (println "ERROR:" (ex-message e))
+
             (str/includes? (ex-message e) "Path escapes")
             (println "ERROR:" (ex-message e) "\n      " (pr-str data))
 
