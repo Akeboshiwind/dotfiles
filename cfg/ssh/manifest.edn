@@ -1,7 +1,9 @@
-{:assert {:ssh-key {:src "test -f ~/.ssh/macbook_work && test -f ~/.ssh/macbook_work.pub"
+{:assert {:ssh-key {:src "test -f ~/.ssh/macbook_work_rsa_4096 && test -f ~/.ssh/macbook_work_rsa_4096.pub"
                     :message "SSH identity key not found"
-                    :instructions ["Generate: ssh-keygen -t ed25519 -f ~/.ssh/macbook_work"
-                                   "Add to ssh-agent: ssh-add ~/.ssh/macbook_work"
-                                   "Add public key to GitHub: gh ssh-key add ~/.ssh/macbook_work.pub --type signing"]}}
+                    :instructions ["Generate: ssh-keygen -t rsa -b 4096 -f ~/.ssh/macbook_work_rsa_4096 -C \"macbook-work-rsa-4096\""
+                                   "Add to ssh-agent: ssh-add ~/.ssh/macbook_work_rsa_4096"
+                                   "Add public key to GitHub"
+                                   "- gh ssh-key add ~/.ssh/macbook_work_rsa_4096.pub --type signing"
+                                   "- gh ssh-key add ~/.ssh/macbook_work_rsa_4096.pub --type authentication"]}}
  :pkg/brew {:mosh {}}
  :fs/symlink-folder {"~/.ssh" "./.ssh"}}
