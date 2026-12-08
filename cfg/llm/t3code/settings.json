@@ -26,6 +26,8 @@
   },
   "defaultRuntimeMode": "auto",
   "projectSettingsFolded": true,
+  "providerDisplayNamesMigrated": true,
+  "githubStarPromptDismissed": true,
   "idleCompaction": "off",
   "defaultThreadEnvMode": "worktree",
   "addProjectBaseDirectory": "~/prog/akeboshiwind",
