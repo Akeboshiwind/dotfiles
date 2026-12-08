@@ -2,10 +2,15 @@
             :git-lfs {}
             :lazygit {}
             :gh {}
-            :git-crypt {}}
+            :git-crypt {}
+            :betterleaks {}}
  :pkg/script {:git-crypt-worktrees
               {:path "cfg/git/git-crypt-worktrees.sh"
                :check "git config filter.git-crypt.clean | grep -q -- --key-file"
-               :dep/requires #{[:pkg/brew :git-crypt]}}}
+               :dep/requires #{[:pkg/brew :git-crypt]}}
+              :repo-hooks
+              {:src "git config core.hooksPath hooks"
+               :check "[ \"$(git config --local core.hooksPath)\" = hooks ]"
+               :dep/requires #{[:pkg/brew :betterleaks]}}}
  :fs/symlink {"~/.gitconfig" "./.gitconfig"
               "~/Library/Application Support/lazygit/config.yml" "./lazygit.yml"}}
