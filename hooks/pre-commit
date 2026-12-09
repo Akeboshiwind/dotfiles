@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v betterleaks >/dev/null; then
+  echo "pre-commit: betterleaks is not installed; run syn --apply" >&2
+  exit 1
+fi
+
+root=$(git rev-parse --show-toplevel)
+exec betterleaks git --staged --no-banner --redact \
+  --config "$root/.betterleaks.toml" "$root"

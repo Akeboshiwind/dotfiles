@@ -1,0 +1,21 @@
+title = "dotfiles"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "secrets.edn is git-crypt encrypted in objects but plaintext in the worktree, and git's textconv shows it decrypted"
+paths = ['''(^|/)secrets\.edn$''']
+
+[[rules]]
+id = "tailscale-key"
+description = "Tailscale auth, API, client or webhook key"
+regex = '''\b(tskey-(?:auth|api|client|scim|webhook)-[A-Za-z0-9]+(?:-[A-Za-z0-9]{16,})?)\b'''
+keywords = ["tskey-"]
+
+[[rules]]
+id = "authorization-header"
+description = "Credential in a JSON Authorization header"
+regex = '''(?i)"authorization"\s*:\s*"(?:bearer|basic|token)\s+([^"\s]{16,})"'''
+secretGroup = 1
+keywords = ["authorization"]

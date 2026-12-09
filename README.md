@@ -166,6 +166,19 @@ To disable a secret without removing it:
 {:api-key :secret/disabled}
 ```
 
+## Secret scanning
+
+`syn --apply` installs [betterleaks](https://github.com/betterleaks/betterleaks) and sets `core.hooksPath` to `hooks/`, so `hooks/pre-commit` scans every staged change and blocks the commit on a finding.
+Rules live in `.betterleaks.toml`: the defaults, plus Tailscale keys and credentials in JSON `Authorization` headers.
+`secrets.edn` is exempt, since git-crypt shows its plaintext to scanners.
+Bypassing the hook with `--no-verify` is backstopped by GitHub push protection for provider tokens only.
+
+To scan the whole history once:
+
+```bash
+betterleaks git --no-banner --redact --config .betterleaks.toml .
+```
+
 ## Tools
 
 The `tools/` directory contains local Babashka tools installed via bbin:
