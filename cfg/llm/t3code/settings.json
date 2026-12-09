@@ -35,6 +35,7 @@
     "claudeAgent": {
       "driver": "claudeAgent",
       "enabled": true,
+      "usageAccess": "allowed",
       "config": {
         "binaryPath": "/Users/osm/.local/share/mise/shims/claude",
         "homePath": "",
