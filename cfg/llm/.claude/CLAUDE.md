@@ -6,6 +6,8 @@
   - A **typed ID** prefixes the subject line — `D1` decision, `Q1` question, `I1` idea, `D2.1` a child.
   - IDs are stable for the conversation: never renumbered, never reused.
   - A **tag** prefixes it where that sharpens it — `goal:`, `pro:`, `con:`, `idea:`, `assumption:`, `check:`.
+    - A `pro`/`con` names **what it's relative to** — `pro(A):`, `con(B):` — never a bare `pro:` when there's more than one option.
+    - A con of one option that is just a pro of another is written once, as that **pro** — `pro(B): faster`, not `con(A): slower`.
   - Cite an ID **with its subject line**, never bare.
 - In designs:
   - Load `chalk:goal-tree` and shape the design as one.
