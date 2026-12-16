@@ -37,7 +37,8 @@
            6758530974 "Currents Reader"
            904280696 "Things 3"
            937984704 "Amphetamine"
-           6763518834 "NaviBeat"}
+           6763518834 "NaviBeat"
+           6781124119 "BasicClips"}
  :fs/symlink-folder {"~/.config" "./.config"}
  :fs/symlink {"~/.hushlogin" "./.hushlogin"}
 
